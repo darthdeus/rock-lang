@@ -61,6 +61,10 @@ pub struct UiMouseState {
 
 pub global UI_MOUSE: UiMouseState = UiMouseState {}
 
+// Optional host resolver. It receives the swapped registration list and the
+// sampled button down and press edge, and sets hot, active, and clicked.
+pub global UI_MOUSE_RESOLVER: ((UiMouseState, bool, bool) -> ())? = null
+
 // Captures the rect in its target units (output px, or scene texels). Call on the widget's own
 // ui_clicked edge.
 pub fn ui_drag_anchor_set(r: UiRect) {
@@ -267,9 +271,33 @@ pub fn ui_mouse_begin_frame() {
     m.cur = tmp
     m.cur_count = 0
 
-    let d = UI_ID_DEBUG
-    if d.enabled { __ui_id_debug_begin_list() }
+    if UI_ID_DEBUG.enabled {
+        __ui_id_debug_begin_list()
+        for i in 0..m.last_count { __ui_id_debug_check_registration(m.last[i].id, "mouse") }
+    }
 
+    let down = is_mouse_down(MOUSE_BUTTON_LEFT)
+    let edge = m.press_event || (down && !m.was_down)
+    m.press_event = false
+    m.hot_prev = m.hot
+    if !down {
+        m.active = 0
+        m.anchor_w = 0.0
+    }
+    m.clicked = 0
+    if let resolve = UI_MOUSE_RESOLVER {
+        resolve(m, down, edge)
+        for i in 0..m.last_count {
+            if m.last[i].mask != null { m.last[i].mask = null }
+        }
+    } else {
+        ui_mouse_resolve(m, down, edge)
+    }
+    m.was_down = down
+    ui_slider_drag_begin_frame()
+}
+
+fn ui_mouse_resolve(m: UiMouseState, down: bool, edge: bool) {
     let hot = 0
     let hot_rank = -1000000000
     let hot_base_z = -1000000000
@@ -279,7 +307,6 @@ pub fn ui_mouse_begin_frame() {
         let it = m.last[i]
         // Consumed once; do not retain replaced asset masks in the pool.
         if it.mask != null { m.last[i].mask = null }
-        if d.enabled { __ui_id_debug_check_registration(it.id, "mouse") }
         let mp = ui_ctx_pointer(it.ctx, it.ref_h) ?? continue
         if ui_mouse_item_contains(it, mp) {
             // Surface order first (output UI draws after the present), then base z, group,
@@ -297,23 +324,11 @@ pub fn ui_mouse_begin_frame() {
             }
         }
     }
-    m.hot_prev = m.hot
     m.hot = hot
-
-    let down = is_mouse_down(MOUSE_BUTTON_LEFT)
-    let edge = m.press_event || (down && !m.was_down)
-    m.press_event = false
-    if !down {
-        m.active = 0
-        m.anchor_w = 0.0
-    }
-    m.clicked = 0
     if edge && hot != 0 && m.active == 0 {
         m.clicked = hot
         if down { m.active = hot }
     }
-    m.was_down = down
-    ui_slider_drag_begin_frame()
 }
 
 pub @noalloc fn ui_hot(id: int) -> bool { return UI_MOUSE.hot == id }

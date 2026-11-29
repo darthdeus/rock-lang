@@ -1,0 +1,21 @@
+@test
+fn host_mouse_resolver_replaces_stock_order() {
+    ui_input_isolated(() => {
+        defer { UI_MOUSE_RESOLVER = null }
+        let id = ui_id("host", "test")
+        let rect = ui_rect(1000, 1000, 20, 20)
+        UI_MOUSE_RESOLVER = (state, down, edge) => {
+            assert(state.last_count == 1)
+            assert(state.last[0].id == id)
+            assert(!down && edge)
+            state.hot = id
+            state.clicked = id
+        }
+        ui_mouse_item(id, rect)
+        UI_MOUSE.press_event = true
+        ui_mouse_begin_frame()
+        assert(ui_hot(id) && ui_clicked(id) && !ui_active(id))
+        assert(!UI_MOUSE.press_event)
+        assert(UI_MOUSE.cur_count == 0)
+    })
+}
